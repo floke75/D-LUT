@@ -43,7 +43,8 @@ def langevin_dynamics(
 
     Returns:
         torch.Tensor: The final sample(s) after running the Langevin dynamics
-        for the specified number of steps.
+        for the specified number of steps. The input tensor ``x`` is updated in
+        place during the procedure.
     """
     for i in range(n_steps):
         x = x + eps/2. * score_fn(x).detach()

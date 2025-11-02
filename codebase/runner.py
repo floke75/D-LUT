@@ -42,8 +42,8 @@ class AnnealRunner():
 
         Returns:
             list of torch.Tensor or torch.Tensor: If `keep_path` is `True`, a list
-            of all samples in the path is returned. Otherwise, the final sample
-            is returned.
+            containing the initial sample followed by the intermediate states is
+            returned. Otherwise, only the final sample is produced.
         """
 
         x_list=[x0]
@@ -197,7 +197,8 @@ class BasicRunner():
 
         Returns:
             list of torch.Tensor or torch.Tensor: The sampling path or the final
-            sample, depending on `keep_path`.
+            sample, depending on `keep_path`. When the full path is requested the
+            first element is ``x0`` and subsequent tensors are moved to the CPU.
         """
         x_list=[x0]
         x=x0
@@ -237,6 +238,8 @@ class BasicRunner():
 
         Returns:
             list of torch.Tensor or torch.Tensor: The trajectory or final point.
+            When ``keep_path`` is ``True`` the initial state is included as the
+            first element of the list.
         """
         x_list=[x0]
         x=x0
@@ -289,7 +292,7 @@ class BasicEnergyRunner():
         Args:
             args (object): Configuration object.
             model (nn.Module): The energy-based model to be trained. It should have
-                a `score` method.
+                a `score` method that matches the shape of the inputs.
             train_loader (DataLoader): The data loader for training.
             sigma (float, optional): The noise level for DSM. Defaults to 0.1.
             writter (SummaryWriter, optional): TensorBoard writer. Defaults to `None`.
