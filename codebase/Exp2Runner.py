@@ -27,15 +27,29 @@ from .runner import BasicRunner
 from .utils import namespace2dict,imgdir_to_tensor
 
 class Exp2Runner():
-    '''
-        Exp2.0 Runner class
-    '''
+    """
+    A runner class for managing and executing experiments.
+
+    This class handles the entire workflow of an experiment, including setting up
+    logging and PyTorch, generating datasets, training and evaluating models,
+    and visualizing results. It is designed to be configurable through command-line
+    arguments.
+
+    Args:
+        args (argparse.Namespace): A namespace object containing the parsed
+            command-line arguments for the experiment.
+    """
 
     def __init__(self, args:argparse.Namespace):
-        '''
-            args(argparse.Namespace): argParse namespcae
-        
-        '''
+        """
+        Initializes the Exp2Runner.
+
+        This method sets up the environment for the experiment by initializing
+        logging, configuring PyTorch, and setting up the necessary directories.
+
+        Args:
+            args (argparse.Namespace): The command-line arguments.
+        """
 
         assert type(args) == argparse.Namespace,"Wrong args type"
 
@@ -52,6 +66,13 @@ class Exp2Runner():
         self.trainned = False
 
     def log_setup(self):
+        """
+        Configures logging for the experiment.
+
+        This method sets up the logging directory, creates a logger with both
+        console and file handlers, and initializes a TensorBoard writer for
+        logging metrics and visualizations.
+        """
         #Set output dir
         run_time =  time.strftime('%Y-%b-%d-%H-%M-%S')
         log_dir = os.path.join(self.args.root_dir,run_time)
@@ -100,6 +121,12 @@ class Exp2Runner():
         self.logger = logger
 
     def torch_setup(self):
+        """
+        Sets up the PyTorch environment.
+
+        This method configures the device (GPU or CPU) to be used for training
+        and evaluation, and sets random seeds for reproducibility.
+        """
         # Set device
         self.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
         # self.device = torch.cuda.current_device()
@@ -115,13 +142,27 @@ class Exp2Runner():
 
     @staticmethod
     def gen_dataset(style_dir,style_shape,device=None,add_uniform=False,uniform_percentage=0):
-        '''
-            Generate dataset from given style image path and shape
-        
-        Return:
-            dataset to feed to dataloader.
-        
-        '''
+        """
+        Generates a dataset from a style image.
+
+        This method loads a style image, resizes it, and extracts the RGB color
+        data to create a PyTorch `TensorDataset`. It also provides an option to
+        add uniformly sampled data to the dataset.
+
+        Args:
+            style_dir (str): The file path to the style image.
+            style_shape (tuple): The desired shape (width, height) to resize the
+                style image to.
+            device (torch.device, optional): The device to which the dataset
+                tensor should be moved. Defaults to `None`.
+            add_uniform (bool, optional): If `True`, adds uniformly sampled data
+                to the dataset. Defaults to `False`.
+            uniform_percentage (float, optional): The percentage of uniform data
+                to add relative to the style image data. Defaults to 0.
+
+        Returns:
+            TensorDataset: A PyTorch dataset containing the color data.
+        """
         print(f"Style image file: {style_dir}")
 
         style_image = Image.open(style_dir)
@@ -158,6 +199,22 @@ class Exp2Runner():
 
     @staticmethod
     def model_setup(args):
+        """
+        Initializes and returns a model based on the provided arguments.
+
+        This method creates a model of the specified type (`Energy` or `MLP`) and
+        configures it with the given parameters.
+
+        Args:
+            args (argparse.Namespace): The command-line arguments, which include
+                `model_type` and other model-specific settings.
+
+        Returns:
+            nn.Module: The initialized PyTorch model.
+
+        Raises:
+            ValueError: If an unsupported `model_type` is provided.
+        """
         model=None
         if args.model_type =="Energy":
             model = EnergyScore(ToyMLP(3,3,swish=args.swish))
@@ -169,6 +226,13 @@ class Exp2Runner():
         return model
 
     def train(self):
+        """
+        Trains the model.
+
+        This method orchestrates the training process by generating the dataset,
+        creating a data loader, setting up the model, and then running the
+        training loop. After training, the model is saved.
+        """
         ## Generate dataset
         dataset = Exp2Runner.gen_dataset(self.args.style_dir,self.args.style_shape,device =self.device,add_uniform=self.args.add_uniform,uniform_percentage=self.args.uniform_percentage)
 
@@ -194,6 +258,19 @@ class Exp2Runner():
 
     @staticmethod
     def save_style_model_path_check(args):
+        """
+        Checks if a trained model for a specific style already exists.
+
+        This method constructs the expected path for a saved model based on the
+        style image name and training parameters. It then checks if a file
+        exists at that path.
+
+        Args:
+            args (argparse.Namespace): The command-line arguments.
+
+        Returns:
+            str or None: The path to the existing model if it is found, otherwise `None`.
+        """
         if not args.save_model_flag:
             print("Model for trainning is not saved.")
             return None
@@ -215,6 +292,21 @@ class Exp2Runner():
 
     @staticmethod
     def save_style_model(args,model):
+        """
+        Saves the trained model and its configuration.
+
+        This method saves the model's state dictionary to a file and also saves
+        the training arguments and style configuration to YAML files for future
+        reference.
+
+        Args:
+            args (argparse.Namespace): The command-line arguments.
+            model (nn.Module): The trained model to be saved.
+
+        Returns:
+            str or None: The path where the model was saved, or `None` if saving
+            is disabled.
+        """
         if not args.save_model_flag:
             print("Model for trainning is not saved.")
             return None
@@ -250,6 +342,21 @@ class Exp2Runner():
 
     @staticmethod
     def load_style_model(args):
+        """
+        Loads a pre-trained style model.
+
+        This method initializes a model and loads its state dictionary from the
+        specified path. It also attempts to load the associated style
+        configuration if the style directory is not provided.
+
+        Args:
+            args (argparse.Namespace): The command-line arguments, which must
+                include `model_dir`.
+
+        Returns:
+            nn.Module or None: The loaded model, or `None` if no model directory
+            is provided.
+        """
         model = Exp2Runner.model_setup(args)
         if args.model_dir  is None:
             print("No model to load!")
@@ -274,6 +381,12 @@ class Exp2Runner():
         return model
 
     def save_config(self):
+        """
+        Saves the experiment's configuration to YAML files.
+
+        This method saves both the command-line arguments and the runtime
+        configuration to separate YAML files in the log directory.
+        """
         # save configs
         with open(os.path.join(self.config.log_dir, 'run_args.yml'), 'w') as f:
         # 将namespace对象转换为字典
@@ -288,6 +401,12 @@ class Exp2Runner():
             yaml.dump( args_dict, f, default_flow_style=False)
 
     def eval(self):
+        """
+        Prepares the model for evaluation.
+
+        This method ensures that a model is available (either by using a just-trained
+        model or loading one from a file) and sets it to evaluation mode.
+        """
         if (self.model is not None ):
             print(f"Use trainned model! model trainned status: {self.trainned}")
         else:
@@ -303,6 +422,13 @@ class Exp2Runner():
         print("Model ready for eval!")
 
     def visualization(self):
+        """
+        Generates and logs visualizations.
+
+        This method performs Langevin dynamics on both a content image and a
+        lookup table (LUT), and then logs the results to TensorBoard. This
+        includes the evolution of the image and the LUT over the sampling steps.
+        """
         print("Image Langevin start")
         self.image_langevin()
         print("Image Langevin done")
@@ -360,14 +486,26 @@ class Exp2Runner():
 
     def save_for_eval(self,save_path,img_list,lut_list=None,content_shape=[300,400],sample_at=40):
         """
-            Apply Lut to image and out put to different folders for eval.
+        Saves the results of applying the stylized LUT to a list of images.
 
-            out_dir: Output file parent dir.
-            img_list: List of images to process could be path.
-            lut_list: Lut list to from langevin steps.
-            sample_at: Which steps to use
-            content_shape: Content shape in [H,W] [-1,-1] means no reshape
+        This method processes a list of content images, applies the lookup table
+        at a specified sampling step, and saves the input, style, and result
+        images to separate directories.
 
+        Args:
+            save_path (str): The parent directory where the results will be saved.
+            img_list (list of str): A list of file paths to the content images.
+            lut_list (list of torch.Tensor, optional): The list of LUTs from the
+                Langevin dynamics. If `None`, the instance's `lut_list` is used.
+                Defaults to `None`.
+            content_shape (list of int, optional): The shape `[H, W]` to resize
+                the content images to. Defaults to `[300, 400]`.
+            sample_at (int, optional): The index of the LUT in `lut_list` to use
+                for the transformation. Defaults to 40.
+
+        Returns:
+            list of str: A list containing the paths to the input, style, and
+            result directories.
         """
         if lut_list is None:
             lut_list = self.lut_list
@@ -434,14 +572,22 @@ class Exp2Runner():
 
     def vis_and_save(self,save_path_,img_list,lut_list,content_shape=[300,400],sample_step=5,keep_single=True):
         """
-            Input: 
-                img_list: a list contaning content images file path
-                
-                content_shape: [H,W]
-                
-                Keep_single(bool): each saved output only contain single image.
+        Visualizes and saves the progression of LUT application on images.
 
-        
+        This method takes a list of content images and applies the LUTs from
+        different steps of the Langevin dynamics. The resulting images are saved
+        to a specified directory, showing the evolution of the stylization.
+
+        Args:
+            save_path_ (str): The base directory for saving the output images.
+            img_list (list of str): A list of paths to content images.
+            lut_list (list of torch.Tensor): The list of LUTs to be applied.
+            content_shape (list of int, optional): The shape `[H, W]` to resize
+                content images. Defaults to `[300, 400]`.
+            sample_step (int, optional): The step size for sampling from `lut_list`.
+                Defaults to 5.
+            keep_single (bool, optional): If `True`, processes each image
+                individually. Defaults to `True`.
         """
         content_list = []
 
@@ -489,25 +635,34 @@ class Exp2Runner():
             print("done")
     
     def save_styleimg(self):
+        """
+        Saves the style image to the log directory.
+
+        This is a convenience method for keeping a copy of the style image used
+        in the experiment's log directory.
+        """
         style_image = Image.open(self.args.style_dir)
         style_name = os.path.basename(self.args.style_dir)
         style_image.save(os.path.join(self.args.log_dir,style_name))
 
     @staticmethod
     def apply_lut_to_image(img,lut_list,i):
-        '''
-            Apply langevin Lut list to img.
+        """
+        Applies a specific LUT from a list to an image.
 
-            Args:
-            img0: image tensor [N,H,W,C] in [-1,1]
+        This method performs trilinear interpolation to apply the 3D LUT to the
+        input image, transforming its colors.
 
-            lut_list: tensor list. Item/Lut shape [B,dim,dim,dim,3]
+        Args:
+            img (torch.Tensor): The input image tensor of shape `(N, H, W, C)`
+                with values in the range `[-1, 1]`.
+            lut_list (list of torch.Tensor): A list of LUTs. Each LUT should have
+                a shape of `(B, dim, dim, dim, 3)`.
+            i (int): The index of the LUT to apply from `lut_list`.
 
-            i: step index
-
-            Return:
-            Processed single img in [N,C,H,W]
-        '''
+        Returns:
+            torch.Tensor: The processed image tensor of shape `(N, C, H, W)`.
+        """
         lut = lut_list[i] # lut [B,dim,dim,dim,3]
 
         mean_lut = lut.mean(dim=0) #[B,dim,dim,dim,3] > [dim,dim,dim,3]
@@ -523,6 +678,16 @@ class Exp2Runner():
 
 
     def image_langevin(self):
+        """
+        Performs Langevin dynamics on a content image.
+
+        This method applies Langevin dynamics directly to the pixels of a content
+        image to generate a sequence of stylized images.
+
+        Returns:
+            list of torch.Tensor: A list of image tensors representing the
+            sampling path.
+        """
         self.content_image_tensor = imgdir_to_tensor(self.args.content_dir,self.args.content_shape,max_num=4) # reshape and resized [0,1] [N,C,W,H]
 
         x0 = self.content_image_tensor.permute(0,2,3,1).to(self.device) # [N,C,H,W] ->> [N,H,W,C]
@@ -533,6 +698,15 @@ class Exp2Runner():
         return image_list
     
     def lut_langevie(self):
+        """
+        Performs Langevin dynamics on a 3D lookup table (LUT).
+
+        This method initializes an identity LUT and then refines it using
+        Langevin dynamics to capture the color transformation of the style.
+
+        Returns:
+            list of torch.Tensor: A list of LUTs representing the sampling path.
+        """
         lut = identity3d_tensor(self.args.lut_dim) #[3,dim,dim,dim]
         lut0 = lut.unsqueeze(0).expand(self.args.lut_sample ,*lut.shape) #[B,3,dim,dim,dim]
         lut0= lut0.permute(0,2,3,4,1) #[B,dim,dim,dim,3]
@@ -543,7 +717,13 @@ class Exp2Runner():
         self.lut_list = lut_list
         return lut_list
 
-    def show_style(self): 
+    def show_style(self):
+        """
+        Displays the style image and its 3D color scatter plot.
+
+        This method shows the resized style image and a 3D plot of the pixel
+        colors, providing a visual representation of the target color distribution.
+        """
         fig = plt.figure()
         style_image = Image.open(self.args.style_dir)
         resized_image = style_image.resize(self.args.style_shape)
@@ -563,42 +743,59 @@ class Exp2Runner():
         ax.scatter(points[:,0], points[:,1], points[:,2], c=points, s=5)
         # return fig
     def show_style_scatter(self,style_shape=[200,150]):
-            style_image = Image.open(self.args.style_dir)
-            resized_image = style_image.resize(style_shape)
-            rgb_array = np.array(resized_image)
-            points = rgb_array.reshape(-1,3)/255.0 #[H*W,3] r,g,b order [0,1]
+        """
+        Displays an interactive 3D scatter plot of the style's color distribution.
 
-            lut = identity3d_tensor(15)
-            l_ponits = lut.reshape(3,-1).T #[3,dim,dim,dim] > [3,dim^3] > [dim^3,3]
+        This method uses Plotly to create a 3D scatter plot of the style image's
+        pixel colors, along with a grid of uniformly sampled colors for reference.
 
-            fig = go.Figure(data=[go.Scatter3d(x=l_ponits[:,0], y=l_ponits[:,1], z=l_ponits[:,2],
-                                            mode='markers',marker=dict(color=l_ponits,opacity=0.05))])
+        Args:
+            style_shape (list of int, optional): The shape `[W, H]` to resize the
+                style image for this visualization. Defaults to `[200, 150]`.
+        """
+        style_image = Image.open(self.args.style_dir)
+        resized_image = style_image.resize(style_shape)
+        rgb_array = np.array(resized_image)
+        points = rgb_array.reshape(-1,3)/255.0 #[H*W,3] r,g,b order [0,1]
 
+        lut = identity3d_tensor(15)
+        l_ponits = lut.reshape(3,-1).T #[3,dim,dim,dim] > [3,dim^3] > [dim^3,3]
 
-            fig.add_trace(go.Scatter3d(
-                x=points[:,0],
-                y=points[:,1],
-                z=points[:,2],
-                mode='markers',
-                marker=dict(
-                    size=12,
-                    color=points,                # set color to an array/list of desired values
-                    # colorscale='Viridis',   # choose a colorscale
-                    opacity=0.8
-                )
-            ))
+        fig = go.Figure(data=[go.Scatter3d(x=l_ponits[:,0], y=l_ponits[:,1], z=l_ponits[:,2],
+                                        mode='markers',marker=dict(color=l_ponits,opacity=0.05))])
 
 
-            # 更新轴标签
-            fig.update_layout(scene=dict(
-                xaxis_title='R',
-                yaxis_title='G',
-                zaxis_title='B'
-            ))
+        fig.add_trace(go.Scatter3d(
+            x=points[:,0],
+            y=points[:,1],
+            z=points[:,2],
+            mode='markers',
+            marker=dict(
+                size=12,
+                color=points,                # set color to an array/list of desired values
+                # colorscale='Viridis',   # choose a colorscale
+                opacity=0.8
+            )
+        ))
 
-            fig.show()
+
+        # 更新轴标签
+        fig.update_layout(scene=dict(
+            xaxis_title='R',
+            yaxis_title='G',
+            zaxis_title='B'
+        ))
+
+        fig.show()
 
     def show_hist(self):
+        """
+        Displays a histogram of the score norms.
+
+        This method computes the scores for a grid of points and then plots a
+        histogram of their norms, which can be useful for diagnosing the behavior
+        of the score model.
+        """
         score = self.model
         score.to(self.device)
 
@@ -621,6 +818,13 @@ class Exp2Runner():
         # return fig2
 
     def show_score(self):
+        """
+        Displays a 3D vector field of the model's scores.
+
+        This method visualizes the score function as a 3D vector field using
+        cones to represent the direction and magnitude of the scores at various
+        points in the color space.
+        """
         score = self.model
         score.to(self.device)
 

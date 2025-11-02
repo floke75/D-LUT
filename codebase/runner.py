@@ -4,23 +4,47 @@ import numpy as np
 import os
 
 class AnnealRunner():
+    """
+    A runner for performing annealed Langevin dynamics.
+
+    This class implements annealed Langevin dynamics, a sampling method that uses a
+    sequence of decreasing noise levels to guide the sampling process. It is
+    particularly useful for drawing samples from complex, high-dimensional
+    distributions.
+    """
     @staticmethod
     def anneal_langevin_dynamics(score_fn,x0,epss,L_steps_each,vis_callback=None,vis_steps=10,keep_path=False):
-        '''
-            Basic langevin sampling
-        
+        """
+        Performs annealed Langevin dynamics sampling.
+
+        This method simulates Langevin dynamics with a series of noise levels (`epss`).
+        For each noise level, it runs a fixed number of steps (`L_steps_each`),
+        gradually refining the samples. An optional callback can be used for
+        visualization.
+
         Args:
-            score_fn: score model
-            x0 (tensor) : start point in shape [...,x] x should equal score model input dim.
+            score_fn (callable): A function that computes the score of the model.
+            x0 (torch.Tensor): The initial starting point for the sampling, with a
+                shape of `(..., dim)`, where `dim` matches the input dimension of
+                the score model.
+            epss (list of float): A list of noise levels (variances) to be used
+                in sequence.
+            L_steps_each (int): The number of Langevin steps to perform for each
+                noise level.
+            vis_callback (callable, optional): A function to be called for
+                visualization purposes. It should accept the current sample, step
+                number, and noise level. Defaults to `None`.
+            vis_steps (int, optional): The interval at which the `vis_callback`
+                is called. Defaults to 10.
+            keep_path (bool, optional): If `True`, the entire sampling path is
+                returned as a list of tensors. Otherwise, only the final sample
+                is returned. Defaults to `False`.
 
-            epss: noise level list 
-            L_steps_each: steps in each noise level
-
-            vis_callback: function in f(xn,n) n is step size
-            vis_steps: call back interval
-
-            keep_path: If true return [x0,x1...xn] in list.
-        '''
+        Returns:
+            list of torch.Tensor or torch.Tensor: If `keep_path` is `True`, a list
+            of all samples in the path is returned. Otherwise, the final sample
+            is returned.
+        """
 
         x_list=[x0]
         x=x0
@@ -50,28 +74,49 @@ class AnnealRunner():
 
 
 class BasicRunner():
-    '''
-        Runner class for EXP1.31
-    '''
+    """
+    A basic runner class for handling model training and sampling.
+
+    This class provides static methods for training a score-based model and
+    performing Langevin dynamics for sampling. It is designed to be a simple
+    and straightforward way to run experiments.
+
+    Args:
+        args (object): A configuration object containing necessary parameters
+            such as `device`, `train_epochs`, and `learning_rate`.
+    """
 
     def __init__(self, args):
+        """
+        Initializes the BasicRunner.
+
+        Args:
+            args (object): An object containing command-line arguments or other
+                configuration parameters.
+        """
         self.args = args
     
     @staticmethod
     def train(args,model,train_loader,sigma=0.1,writter=None,logger=None):
-        '''
-            Basic trainning function.
+        """
+        Performs the training of a score-based model.
 
-            Args:
-                args: using args.device args.train_epochs args.learning_rate
-                sigma (float): noise level. 
-                
-                model: score model. Default optimizer is Adam optimizer.
-                train_loader: trainning datasets loader
-                
-                logger: logging handle
-                writter: tensorboard writter handle
-        '''
+        This method implements a standard training loop using the Adam optimizer.
+        It computes the loss based on Denoising Score Matching (DSM) and updates
+        the model's parameters. Logging and TensorBoard support are also included.
+
+        Args:
+            args (object): A configuration object with attributes like `device`,
+                `train_epochs`, and `learning_rate`.
+            model (nn.Module): The score model to be trained.
+            train_loader (DataLoader): The data loader for the training dataset.
+            sigma (float, optional): The standard deviation of the noise added to
+                the data. Defaults to 0.1.
+            writter (SummaryWriter, optional): A TensorBoard writer for logging.
+                Defaults to `None`.
+            logger (Logger, optional): A logger for recording training progress.
+                Defaults to `None`.
+        """
 
         num_epochs = args.train_epochs
         learning_rate = args.learning_rate
@@ -130,21 +175,30 @@ class BasicRunner():
 
     @staticmethod
     def langevin_dynamics(score_fn,x0,L_steps,eps,vis_callback=None,vis_steps=10,keep_path=False):
-        '''
-            Basic langevin sampling
-        
+        """
+        Performs basic Langevin dynamics sampling.
+
+        This method generates samples by iteratively applying the Langevin dynamics
+        update rule. It uses a fixed noise level (`eps`) and can be used for
+        sampling from the distribution learned by the score model.
+
         Args:
-            score: score model
-            x0 (tensor) : start point in shape [...,x] x should equal score model input dim.
+            score_fn (callable): The score function of the model.
+            x0 (torch.Tensor): The initial starting point for sampling, with a shape
+                matching the model's input dimensions.
+            L_steps (int): The total number of Langevin steps to perform.
+            eps (float): The noise level (variance) for the sampling process.
+            vis_callback (callable, optional): A callback for visualization, which
+                takes the current sample and step number as input. Defaults to `None`.
+            vis_steps (int, optional): The interval at which the callback is
+                invoked. Defaults to 10.
+            keep_path (bool, optional): If `True`, returns the full history of
+                samples. Otherwise, returns only the final sample. Defaults to `False`.
 
-            L_steps : Langevin steps.
-            eps: noise level
-
-            vis_callback: function in f(xn,n) n is step size
-            vis_steps: call back interval
-
-            keep_path: If true return [x0,x1...xn] in list.
-        '''
+        Returns:
+            list of torch.Tensor or torch.Tensor: The sampling path or the final
+            sample, depending on `keep_path`.
+        """
         x_list=[x0]
         x=x0
         for i in range(L_steps):
@@ -164,21 +218,26 @@ class BasicRunner():
         
     @staticmethod
     def not_langevin_dynamics(score_fn,x0,L_steps,eps,vis_callback=None,vis_steps=10,keep_path=False):
-        '''
-            根据3-24会议的建议 尝试一下去掉random的Langevin动力学
-        
+        """
+        A modified dynamics update without the random noise component.
+
+        This method is an experimental variant of Langevin dynamics that omits the
+        random noise injection at each step. This can be useful for studying the
+        behavior of the score function in the absence of stochasticity.
+
         Args:
-            score: score model
-            x0 (tensor) : start point in shape [...,x] x should equal score model input dim.
+            score_fn (callable): The score function of the model.
+            x0 (torch.Tensor): The initial point for the dynamics.
+            L_steps (int): The number of update steps to perform.
+            eps (float): The step size for the update.
+            vis_callback (callable, optional): A visualization callback. Defaults to `None`.
+            vis_steps (int, optional): The frequency of the callback. Defaults to 10.
+            keep_path (bool, optional): Whether to return the full trajectory.
+                Defaults to `False`.
 
-            L_steps : Langevin steps.
-            eps: noise level
-
-            vis_callback: function in f(xn,n) n is step size
-            vis_steps: call back interval
-
-            keep_path: If true return [x0,x1...xn] in list.
-        '''
+        Returns:
+            list of torch.Tensor or torch.Tensor: The trajectory or final point.
+        """
         x_list=[x0]
         x=x0
         for i in range(L_steps):
@@ -198,28 +257,44 @@ class BasicRunner():
 
 
 class BasicEnergyRunner():
-    '''
-        Runner class for EXP1.31
-    '''
+    """
+    A runner for training and sampling from an energy-based model.
+
+    This class provides functionality similar to `BasicRunner` but is specifically
+    tailored for energy-based models where the score is derived from an energy
+    function.
+
+    Args:
+        args (object): A configuration object with necessary parameters.
+    """
 
     def __init__(self, args):
+        """
+        Initializes the BasicEnergyRunner.
+
+        Args:
+            args (object): An object with configuration settings.
+        """
         self.args = args
     
     @staticmethod
     def train(args,model,train_loader,sigma=0.1,writter=None,logger=None):
-        '''
-            Basic trainning function.
+        """
+        Trains an energy-based model using Denoising Score Matching.
 
-            Args:
-                args: using args.device args.train_epochs args.learning_rate
-                sigma (float): noise level. 
-                
-                model: score model. Default optimizer is Adam optimizer.
-                train_loader: trainning datasets loader
-                
-                logger: logging handle
-                writter: tensorboard writter handle
-        '''
+        This method follows a similar training procedure to the `BasicRunner`'s
+        `train` method but assumes the model has a `score` method for computing
+        the score from its energy function.
+
+        Args:
+            args (object): Configuration object.
+            model (nn.Module): The energy-based model to be trained. It should have
+                a `score` method.
+            train_loader (DataLoader): The data loader for training.
+            sigma (float, optional): The noise level for DSM. Defaults to 0.1.
+            writter (SummaryWriter, optional): TensorBoard writer. Defaults to `None`.
+            logger (Logger, optional): Logger for progress updates. Defaults to `None`.
+        """
 
         num_epochs = args.train_epochs
         learning_rate = args.learning_rate
@@ -278,21 +353,25 @@ class BasicEnergyRunner():
 
     @staticmethod
     def langevin_dynamics(score_fn,x0,L_steps,eps,vis_callback=None,vis_steps=10,keep_path=False):
-        '''
-            Basic langevin sampling
-        
+        """
+        Performs Langevin dynamics sampling for the energy-based model.
+
+        This method is identical to the `langevin_dynamics` method in `BasicRunner`
+        and is provided for consistency.
+
         Args:
-            score: score model
-            x0 (tensor) : start point in shape [...,x] x should equal score model input dim.
+            score_fn (callable): The score function of the model.
+            x0 (torch.Tensor): The initial point for sampling.
+            L_steps (int): The number of Langevin steps.
+            eps (float): The noise level.
+            vis_callback (callable, optional): A visualization callback. Defaults to `None`.
+            vis_steps (int, optional): The frequency of the callback. Defaults to 10.
+            keep_path (bool, optional): Whether to return the full trajectory.
+                Defaults to `False`.
 
-            L_steps : Langevin steps.
-            eps: noise level
-
-            vis_callback: function in f(xn,n) n is step size
-            vis_steps: call back interval
-
-            keep_path: If true return [x0,x1...xn] in list.
-        '''
+        Returns:
+            list of torch.Tensor or torch.Tensor: The sampling path or final sample.
+        """
         x_list=[x0]
         x=x0
         for i in range(L_steps):
