@@ -10,12 +10,13 @@ class Swish(nn.Module):
 
     This class implements the Swish activation function, which is a self-gated
     activation function defined as `x * sigmoid(beta * x)`. The `beta` parameter
-    is learnable and can be adjusted during training.
+    is learnable and can be adjusted during training when a per-feature vector is
+    requested.
 
     Args:
         dim (int, optional): The dimension of the input tensor. If `dim` is greater
             than 0, a learnable `beta` parameter of that dimension is created.
-            Otherwise, a single `beta` value is used. Defaults to -1.
+            Otherwise, a single constant `beta` value is used. Defaults to -1.
     """
     def __init__(self, dim=-1):
         """
@@ -23,7 +24,8 @@ class Swish(nn.Module):
 
         This method sets up the learnable `beta` parameter based on the provided
         dimension. If `dim` is positive, `beta` is a `nn.Parameter` of that size,
-        allowing it to be trained. Otherwise, a fixed `beta` of 1.0 is used.
+        allowing it to be trained. Otherwise, a fixed (non-trainable) `beta` of
+        1.0 is used.
 
         Args:
             dim (int, optional): The dimension for the learnable `beta` parameter.
@@ -198,7 +200,9 @@ class EnergyScore(nn.Module):
 
         This method enables gradient computation for the input tensor `x`,
         computes the total energy, and then calculates the gradient of the
-        negative energy with respect to `x`.
+        negative energy with respect to `x`. Higher-order gradients are preserved
+        (`create_graph=True`) so the score can be differentiated again during
+        optimization.
 
         Args:
             x (torch.Tensor): The input tensor for which to compute the score.

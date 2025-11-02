@@ -24,20 +24,21 @@ The resulting transformed LUT can then be applied to any content image to achiev
 ### Prerequisites
 
 - Python 3.8+
-- PyTorch
+- PyTorch and torchvision
 - NumPy
-- Matplotlib
 - Pillow
+- Matplotlib
 - Plotly
-- SciPy
+- PyYAML (listed as ``yaml`` in ``requirements.txt``)
+- TensorBoard (for ``SummaryWriter`` logging)
 
 ### Installation
 
 1.  **Clone the repository:**
 
     ```bash
-    git clone https://github.com/your-username/d-lut.git
-    cd d-lut
+    git clone https://github.com/<your-account>/D-LUT.git
+    cd D-LUT
     ```
 
 2.  **Install the required packages:**
@@ -61,16 +62,31 @@ For more advanced usage, the `codebase/Exp2Runner.py` script provides a command-
 The repository is organized as follows:
 
 -   `codebase/`: Contains the core source code.
-    -   `models/`: Defines the neural network models, including `ToyMLP` and `EnergyScore`.
-    -   `runner.py`: Includes classes for running training and inference, such as `BasicRunner` and `AnnealRunner`.
-    -   `Exp2Runner.py`: A comprehensive runner for managing experiments.
-    -   `LUT.py`: Provides utilities for creating, reading, saving, and visualizing 3D LUTs.
-    -   `dynamics.py`: Implements the Langevin dynamics sampling method.
-    -   `utils.py`: Contains various helper functions.
+    -   `models/toy_models.py`: Defines the neural network models, including `ToyMLP` and the `EnergyScore` wrapper used for energy-based training.
+    -   `runner.py`: Includes classes for running training and inference, such as `BasicRunner`, `AnnealRunner`, and `BasicEnergyRunner`.
+    -   `Exp2Runner.py`: A comprehensive runner for managing experiments end to end (dataset creation, training, evaluation, visualization, and export).
+    -   `LUT.py`: Provides utilities for creating, reading, saving, and visualizing 3D LUTs as well as applying them via trilinear interpolation.
+    -   `dynamics.py`: Implements the plain Langevin dynamics update used by the runners.
+    -   `utils.py`: Contains helper functions for working with images and configuration namespaces.
 -   `Imgs/`: A directory for sample style and content images.
 -   `LUT/`: A directory for saving and loading `.cube` files.
 -   `Log/`: The default directory for logs and experiment outputs.
 -   `Demo.ipynb`: An interactive Jupyter Notebook for demonstrating the D-LUT framework.
+
+### Module cheat sheet
+
+To make navigation easier, the most commonly used entry points are summarised below:
+
+- `Exp2Runner.Exp2Runner`
+  - `train`: launches score-model training and optionally persists checkpoints.
+  - `visualization`: runs Langevin sampling on both images and LUTs while populating `self.image_list`/`self.lut_list` and logging everything to TensorBoard.
+  - `save_for_eval` and `vis_and_save`: export stylised content along with run metadata for later inspection.
+- `runner.BasicRunner`
+  - `train`: shared DSM training loop for score networks.
+  - `langevin_dynamics`: core sampler used by both image and LUT pipelines.
+- `LUT.trilinear`: applies a LUT to a batch of images represented in the `[-1, 1]` range.
+
+Each function and method in these modules carries a detailed docstring with tensor shape expectations and side effects to aid code navigation.
 
 ## Citation
 

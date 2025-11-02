@@ -146,8 +146,9 @@ class Exp2Runner():
         Generates a dataset from a style image.
 
         This method loads a style image, resizes it, and extracts the RGB color
-        data to create a PyTorch `TensorDataset`. It also provides an option to
-        add uniformly sampled data to the dataset.
+        data to create a PyTorch ``TensorDataset`` of normalized RGB triples. It
+        also provides an option to add uniformly sampled data to the dataset and
+        can place the resulting tensor directly on the requested device.
 
         Args:
             style_dir (str): The file path to the style image.
@@ -158,10 +159,12 @@ class Exp2Runner():
             add_uniform (bool, optional): If `True`, adds uniformly sampled data
                 to the dataset. Defaults to `False`.
             uniform_percentage (float, optional): The percentage of uniform data
-                to add relative to the style image data. Defaults to 0.
+                to add relative to the style image data (expressed as a fraction
+                of the style sample count). Defaults to 0.
 
         Returns:
-            TensorDataset: A PyTorch dataset containing the color data.
+            TensorDataset: A PyTorch dataset containing the color data (scaled to
+            :math:`[0, 1]`).
         """
         print(f"Style image file: {style_dir}")
 
@@ -202,8 +205,9 @@ class Exp2Runner():
         """
         Initializes and returns a model based on the provided arguments.
 
-        This method creates a model of the specified type (`Energy` or `MLP`) and
-        configures it with the given parameters.
+        This method creates a model of the specified type (``Energy`` or ``MLP``)
+        and configures it with the given parameters, including the activation
+        function controlled by ``args.swish``.
 
         Args:
             args (argparse.Namespace): The command-line arguments, which include
@@ -231,7 +235,9 @@ class Exp2Runner():
 
         This method orchestrates the training process by generating the dataset,
         creating a data loader, setting up the model, and then running the
-        training loop. After training, the model is saved.
+        training loop. If ``save_model_flag`` is enabled, the trained weights and
+        accompanying configuration files are persisted to disk when training
+        completes.
         """
         ## Generate dataset
         dataset = Exp2Runner.gen_dataset(self.args.style_dir,self.args.style_shape,device =self.device,add_uniform=self.args.add_uniform,uniform_percentage=self.args.uniform_percentage)
@@ -263,7 +269,8 @@ class Exp2Runner():
 
         This method constructs the expected path for a saved model based on the
         style image name and training parameters. It then checks if a file
-        exists at that path.
+        exists at that path. If saving is disabled via ``save_model_flag`` the
+        check is skipped and ``None`` is returned.
 
         Args:
             args (argparse.Namespace): The command-line arguments.
@@ -295,9 +302,9 @@ class Exp2Runner():
         """
         Saves the trained model and its configuration.
 
-        This method saves the model's state dictionary to a file and also saves
-        the training arguments and style configuration to YAML files for future
-        reference.
+        This method saves the model's state dictionary to a file (overwriting any
+        existing file with the same name) and also saves the training arguments
+        and style configuration to YAML files for future reference.
 
         Args:
             args (argparse.Namespace): The command-line arguments.
@@ -426,8 +433,11 @@ class Exp2Runner():
         Generates and logs visualizations.
 
         This method performs Langevin dynamics on both a content image and a
-        lookup table (LUT), and then logs the results to TensorBoard. This
-        includes the evolution of the image and the LUT over the sampling steps.
+        lookup table (LUT), and then logs the results to TensorBoard. The
+        evolution of the raw image samples, their deltas, and the LUT projections
+        are recorded under descriptive tags while ``self.image_list`` and
+        ``self.lut_list`` are populated for later reuse. A trained model must be
+        available before calling this method.
         """
         print("Image Langevin start")
         self.image_langevin()
@@ -490,7 +500,9 @@ class Exp2Runner():
 
         This method processes a list of content images, applies the lookup table
         at a specified sampling step, and saves the input, style, and result
-        images to separate directories.
+        images to separate directories. The style reference is duplicated for
+        each content pair, and a YAML manifest describing the run is also
+        written alongside the exported images.
 
         Args:
             save_path (str): The parent directory where the results will be saved.
@@ -574,9 +586,11 @@ class Exp2Runner():
         """
         Visualizes and saves the progression of LUT application on images.
 
-        This method takes a list of content images and applies the LUTs from
-        different steps of the Langevin dynamics. The resulting images are saved
-        to a specified directory, showing the evolution of the stylization.
+        This method takes a list of content images (individual files or
+        directories) and applies the LUTs from different steps of the Langevin
+        dynamics. The resulting images are saved to a specified directory, showing
+        the evolution of the stylization and optionally aggregating all processed
+        paths under ``self.config.img_list``.
 
         Args:
             save_path_ (str): The base directory for saving the output images.
@@ -639,7 +653,7 @@ class Exp2Runner():
         Saves the style image to the log directory.
 
         This is a convenience method for keeping a copy of the style image used
-        in the experiment's log directory.
+        in the experiment's log directory with its original filename.
         """
         style_image = Image.open(self.args.style_dir)
         style_name = os.path.basename(self.args.style_dir)
@@ -651,7 +665,8 @@ class Exp2Runner():
         Applies a specific LUT from a list to an image.
 
         This method performs trilinear interpolation to apply the 3D LUT to the
-        input image, transforming its colors.
+        input image, transforming its colors. When multiple LUT samples are
+        provided, their mean is used before interpolation.
 
         Args:
             img (torch.Tensor): The input image tensor of shape `(N, H, W, C)`
@@ -661,7 +676,8 @@ class Exp2Runner():
             i (int): The index of the LUT to apply from `lut_list`.
 
         Returns:
-            torch.Tensor: The processed image tensor of shape `(N, C, H, W)`.
+            torch.Tensor: The processed image tensor of shape `(N, C, H, W)` in the
+            same numeric range as the LUT entries (typically :math:`[0, 1]`).
         """
         lut = lut_list[i] # lut [B,dim,dim,dim,3]
 
@@ -682,7 +698,9 @@ class Exp2Runner():
         Performs Langevin dynamics on a content image.
 
         This method applies Langevin dynamics directly to the pixels of a content
-        image to generate a sequence of stylized images.
+        image to generate a sequence of stylized images. The returned list
+        includes the initial tensor as the first element followed by the
+        intermediate samples stored on the CPU to reduce GPU memory pressure.
 
         Returns:
             list of torch.Tensor: A list of image tensors representing the
@@ -702,7 +720,9 @@ class Exp2Runner():
         Performs Langevin dynamics on a 3D lookup table (LUT).
 
         This method initializes an identity LUT and then refines it using
-        Langevin dynamics to capture the color transformation of the style.
+        Langevin dynamics to capture the color transformation of the style. The
+        sequence begins with the identity LUT and subsequent entries are moved to
+        the CPU as they are generated.
 
         Returns:
             list of torch.Tensor: A list of LUTs representing the sampling path.
@@ -794,7 +814,8 @@ class Exp2Runner():
 
         This method computes the scores for a grid of points and then plots a
         histogram of their norms, which can be useful for diagnosing the behavior
-        of the score model.
+        of the score model. The figure is also pushed to TensorBoard for
+        reference.
         """
         score = self.model
         score.to(self.device)
